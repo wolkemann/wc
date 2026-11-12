@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "hexdump.h"
+#include "wstring/wstring.h"
 
 int main(int argc, char *argv[]) {
 
