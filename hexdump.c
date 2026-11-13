@@ -2,37 +2,76 @@
 #include <stdio.h>
 #include <ctype.h>
 
-#define HEX_LINES 16
-#define HEX_BYTE_PADD 8
+#define BYTES_BLOCK 8
+#define BYTES_IN_LINES 2
 
-static void _print_red_dot(unsigned char * s) {
+static void _print_red(unsigned char * s) {
+    printf("\033[1;91m");
+    printf("%s", s);
+    printf("\033[0m");
+}
+
+static void _print_yellow(unsigned char * s) {
     printf("\033[1;33m");
     printf("%s", s);
     printf("\033[0m");
 }
 
-void hexdump(unsigned char *s, int size) {
-   
-    for(int i = 0; i < size; i += HEX_LINES) {
+void hexdump(unsigned char *s, int size, unsigned int b_block, unsigned int bb_lines, int save) {
 
-        for(int j = i; j < i + HEX_LINES; j++) {
-            j < size ? printf("%02X ", s[j]) : printf("## ");
-            if((j + 1) % HEX_BYTE_PADD == 0) printf(" ");
+    if(b_block == 0) b_block = BYTES_BLOCK;
+    if(bb_lines== 0) bb_lines = BYTES_IN_LINES;
+
+    int lines = b_block * bb_lines;
+    FILE *file = NULL;
+
+    file = fopen("hexdump.txt", "w+");
+   
+    for(int i = 0; i < size; i += lines) {
+
+        for(int j = i; j < i + lines; j++) {
+            if(j < size) {
+                printf("%02X ", s[j]);
+                if(save) fprintf(file, "%02X ", s[j]);
+            } else {
+                printf("## ");
+                if(save) fprintf(file, "## ");
+            }
+            if((j + 1) % b_block == 0) {
+                printf(" ");
+                if(save) fprintf(file, " ");
+            }
 
         }
 
-        if(i % HEX_LINES == 0) {
-            printf("|");
+        if(i % lines == 0) {
+            _print_yellow("|");
+            if(save) fprintf(file, "|");
 
-            for(int j = i; j< i + HEX_LINES; j++) {
+            for(int j = i; j< i + lines; j++) {
 
                 if(j < size) {
-                    isprint(s[j]) ? printf("%c", s[j]) : _print_red_dot(".");
+                    if(isprint(s[j])) {
+                        printf("%c", s[j]);
+                        if(save) fprintf(file, "%c", s[j]);
+
+                    } else {
+                        _print_red(".");
+                        if(save) fprintf(file, ".");
+                    }
                 } else {
-                    _print_red_dot(".");
+                    _print_red(".");
+                    if(save) fprintf(file, ".");
+                }
+                if((j + 1) % b_block == 0) {
+                    _print_yellow("|");
+                    if(save) fprintf(file, "|");
                 }
             }
         }
-        printf("|\n");
+        printf("\n");
+        if(save) fprintf(file, "\n");
     }
+
+    fclose(file);
 }

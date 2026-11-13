@@ -1,8 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include "hexdump.h"
-#include "wstring/wstring.h"
 
 int main(int argc, char *argv[]) {
 
@@ -42,7 +40,7 @@ int main(int argc, char *argv[]) {
         
     }
     
-    hexdump(buff, size);
+    hexdump(buff, size, 8, 4, 1);
     free(buff);
 
     return 0;

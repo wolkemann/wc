@@ -7,7 +7,7 @@ gcc.exe main.c hexdump.c  wstring/wstring.c -o main.exe -O2
 if [ $? -eq 0 ]; then
     echo "[SUCCESS] Compilation complete. Running main.exe:"
     echo "------------------------------------------------"
-    ./main.exe hexdump.h
+    ./main.exe b.png
 else
     echo "[ERROR] Compilation failed."
     exit 1
