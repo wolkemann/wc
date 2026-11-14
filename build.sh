@@ -1,7 +1,7 @@
 #!/bin/bash
 
 echo "Compiling main.c..."
-gcc.exe main.c hexdump.c  wstring/wstring.c -o main.exe -O2
+gcc.exe main.c whexdump/whexdump.c -o main.exe -O2
 
 # Check if compilation was successful
 if [ $? -eq 0 ]; then
