@@ -19,10 +19,56 @@ typedef struct {
 
 typedef struct {
     char header[8];
-    chunk **chunks;
     size_t chunks_count;
+    chunk **chunks;
 } png_obj;
 
+size_t binToInt(uint8_t byte[4], size_t size) {
+    
+    size_t len = 0;
+    for(size_t i = 0; i < size; i++) len = len << 8 | byte[i];
+
+    return len;
+}
+
+void print_png(png_obj *png) {
+
+    char type[5];
+
+    for(int i = 0; i < png->chunks_count; i++) {
+
+        chunk *c = png->chunks[i];
+        uint8_t *data = png->chunks[i]->data;
+
+        memset(type, 0, 5);
+        memcpy(type, c->type, PNG_CHUNK_PART);
+
+        printf("--- %s Chunk Found (%d bytes)---\n", type, binToInt(c->length, PNG_CHUNK_PART));
+        if(memcmp(type, "IHDR", PNG_CHUNK_PART) == 0) {
+            /*printf("|width: %d", binToInt(data, PNG_CHUNK_PART));
+            data += PNG_CHUNK_PART;
+            printf("|height: %d", binToInt(data, PNG_CHUNK_PART));
+            data += PNG_CHUNK_PART;
+            printf("|Bit depth: %d", binToInt(data, 1));
+            data += 1;
+            printf("|Color type: %d", binToInt(data, 1));
+            data += 1;
+            printf("|Compression type: %d", binToInt(data, 1));
+            data += 1;
+            printf("|filter method: %d", binToInt(data, 1));
+            data += 1;
+            printf("|Interlace method: %d", binToInt(data, 1));*/
+        } else if(memcmp(type, "pHYs", PNG_CHUNK_PART) == 0) {
+            printf("|Pixels per unit, X axis: %d", binToInt(data, PNG_CHUNK_PART));
+            data += PNG_CHUNK_PART;
+            printf("|Pixels per unit, Y axis: %d", binToInt(data, PNG_CHUNK_PART));
+            data += PNG_CHUNK_PART;
+            printf("|Unit specifier: %d|", binToInt(data, 1));
+        }
+
+        printf("\n");
+    }
+}
 /* the signature is always at the start and takes 8 bites,
 so we read the beginning of the buffer
 */
@@ -76,20 +122,17 @@ png_obj* create_png_obj(uint8_t *buffer, size_t f_size) {
         */
         memcpy(c->length, buffer, PNG_CHUNK_PART);
         buffer += PNG_CHUNK_PART;
-        bytes_processed += PNG_CHUNK_PART;
 
         memcpy(c->type, buffer, PNG_CHUNK_PART);
         buffer += PNG_CHUNK_PART;
-        bytes_processed += PNG_CHUNK_PART;
 
         memcpy(c->data, buffer, chunk_size);
         buffer += chunk_size;
-        bytes_processed += chunk_size;
 
         memcpy(c->crc, buffer, PNG_CHUNK_PART);
         buffer += PNG_CHUNK_PART;
-        bytes_processed += PNG_CHUNK_PART;
 
+        bytes_processed += PNG_CHUNK_FIXED_SIZE + chunk_size;
         new_png->chunks[new_png->chunks_count] = c;
         new_png->chunks_count++;
 
@@ -127,6 +170,8 @@ int main(int argc, char *argv[]) {
     }
 
     png_obj *png = create_png_obj(buffer, f_size);
+
+    print_png(png);
 
     free(buffer);
     return 0;
