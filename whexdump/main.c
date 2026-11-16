@@ -1,6 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include "whexdump/whexdump.h"
+#include "whexdump.h"
 
 int main(int argc, char *argv[]) {
 
