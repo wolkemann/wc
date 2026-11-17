@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include "wfile/wfile.h"
 
 #define PNG_H_SIZE 8
 #define PNG_CHUNK_PART 4
@@ -51,8 +52,11 @@ int is_png(char *buffer) {
     return memcmp(buffer, PNG_SIGNATURE, 8);
 }
 
-png_obj* create_png_obj(uint8_t *buffer, size_t f_size) {
+png_obj* create_png_obj(char *filename) {
 
+    wbuffer *file = wread_file(filename);
+    uint8_t *f_buffer = file->buffer;
+    
     png_obj *new_png = NULL;
     size_t bytes_processed = 0;
     new_png = malloc(sizeof(png_obj));
@@ -61,8 +65,8 @@ png_obj* create_png_obj(uint8_t *buffer, size_t f_size) {
         printf("Failed to allocate memory for png_obj.\n");
         exit(-1);
     }
-    memcpy(new_png->header, buffer, PNG_H_SIZE);
-    buffer += PNG_H_SIZE;
+    memcpy(new_png->header, f_buffer, PNG_H_SIZE);
+    f_buffer += PNG_H_SIZE;
     bytes_processed += PNG_H_SIZE;
     /*
     The critical chunks are 4, so the memory allocated should start
@@ -76,10 +80,10 @@ png_obj* create_png_obj(uint8_t *buffer, size_t f_size) {
         exit(-1);
     }
 
-    while(bytes_processed <= f_size) {
+    while(bytes_processed <= file->size) {
         uint32_t chunk_size = 0;
         for(int i = 0; i < PNG_CHUNK_PART; i++) {
-            chunk_size = chunk_size << 8 | buffer[i];
+            chunk_size = chunk_size << 8 | f_buffer[i];
         }
 
         chunk *c = malloc(sizeof(chunk) + chunk_size);
@@ -95,17 +99,17 @@ png_obj* create_png_obj(uint8_t *buffer, size_t f_size) {
         /* creating chunks
         4 bytes length | 4 bytes type | variable bytes for data | 4 bytes for crc
         */
-        memcpy(c->length, buffer, PNG_CHUNK_PART);
-        buffer += PNG_CHUNK_PART;
+        memcpy(c->length, f_buffer, PNG_CHUNK_PART);
+        f_buffer += PNG_CHUNK_PART;
 
-        memcpy(c->type, buffer, PNG_CHUNK_PART);
-        buffer += PNG_CHUNK_PART;
+        memcpy(c->type, f_buffer, PNG_CHUNK_PART);
+        f_buffer += PNG_CHUNK_PART;
 
-        memcpy(c->data, buffer, chunk_size);
-        buffer += chunk_size;
+        memcpy(c->data, f_buffer, chunk_size);
+        f_buffer += chunk_size;
 
-        memcpy(c->crc, buffer, PNG_CHUNK_PART);
-        buffer += PNG_CHUNK_PART;
+        memcpy(c->crc, f_buffer, PNG_CHUNK_PART);
+        f_buffer += PNG_CHUNK_PART;
 
         bytes_processed += PNG_CHUNK_FIXED_SIZE + chunk_size;
         new_png->chunks[new_png->chunks_count] = c;
@@ -115,38 +119,18 @@ png_obj* create_png_obj(uint8_t *buffer, size_t f_size) {
             break;
         }
     }
+
+    // printf("%d %d\n", bytes_processed, file->size);
+
+    free(file);
     return new_png;
 }
 
 
 int main(int argc, char *argv[]) {
 
-    FILE *f;
-    size_t f_size = 0;
-    uint8_t *buffer = NULL;
-
-    f = fopen("portrait.png", "rb");
-    fseek(f, 0, SEEK_END);
-    f_size = ftell(f);
-    rewind(f);
-
-    buffer = malloc(f_size * sizeof(uint8_t) + 1);
-
-    if(buffer == NULL) {
-        printf("Error: Could not allocate memory.\n");
-        exit(-1);
-    }
-    fread(buffer, f_size, 1, f);
-    fclose(f);
-
-    if(is_png(buffer)) {
-        printf("Error: not a png file.\n");
-        exit(-1);
-    }
-    png_obj *png = create_png_obj(buffer, f_size);
-    free(buffer);
-
-    print_chunks_list(png);
+    png_obj *png = create_png_obj("portrait.png");
+    // print_chunks_list(png);
 
     
     return 0;

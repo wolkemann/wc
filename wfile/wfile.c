@@ -1,10 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include "wfile.h"
 
-size_t* wread_file(char *filename) {
+wbuffer* wread_file(char *filename) {
     FILE *f;
     size_t f_size = 0;
-    size_t *buffer = NULL;
+    wbuffer *buffer = NULL;
 
     f = fopen(filename, "r");
 
@@ -17,14 +18,18 @@ size_t* wread_file(char *filename) {
     f_size = ftell(f);
     rewind(f);
 
-    buffer = malloc(sizeof(size_t) * f_size + 1);
+    buffer = malloc(sizeof(wbuffer) + f_size);
 
     if(buffer == NULL) {
         printf("Error: could not allocate memory for buffer.\n");
         exit(-1);
     }
-    fread(buffer, f_size, 1, f);
-    fclose(f);
+    buffer->size = f_size;
 
+    fread(buffer->buffer, f_size, 1, f);
+    fclose(f);
+    
+    printf("%d\n", buffer->size);
+    
     return buffer;
 }
