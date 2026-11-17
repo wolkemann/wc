@@ -1,8 +1,7 @@
 #!/bin/bash
 
 echo "Compiling main.c..."
-gcc.exe main.c -o main.exe -O2
-chmod +x main.exe
+gcc main.c -o main.exe -O2 -lz
 
 # Check if compilation was successful
 if [ $? -eq 0 ]; then

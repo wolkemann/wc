@@ -31,44 +31,19 @@ size_t binToInt(uint8_t byte[4], size_t size) {
     return len;
 }
 
-void print_png(png_obj *png) {
+void print_chunks_list(png_obj *png) {
 
     char type[5];
+    memset(type, 0, 5);
 
     for(int i = 0; i < png->chunks_count; i++) {
-
         chunk *c = png->chunks[i];
-        uint8_t *data = png->chunks[i]->data;
 
-        memset(type, 0, 5);
         memcpy(type, c->type, PNG_CHUNK_PART);
-
-        printf("--- %s Chunk Found (%d bytes)---\n", type, binToInt(c->length, PNG_CHUNK_PART));
-        if(memcmp(type, "IHDR", PNG_CHUNK_PART) == 0) {
-            /*printf("|width: %d", binToInt(data, PNG_CHUNK_PART));
-            data += PNG_CHUNK_PART;
-            printf("|height: %d", binToInt(data, PNG_CHUNK_PART));
-            data += PNG_CHUNK_PART;
-            printf("|Bit depth: %d", binToInt(data, 1));
-            data += 1;
-            printf("|Color type: %d", binToInt(data, 1));
-            data += 1;
-            printf("|Compression type: %d", binToInt(data, 1));
-            data += 1;
-            printf("|filter method: %d", binToInt(data, 1));
-            data += 1;
-            printf("|Interlace method: %d", binToInt(data, 1));*/
-        } else if(memcmp(type, "pHYs", PNG_CHUNK_PART) == 0) {
-            printf("|Pixels per unit, X axis: %d", binToInt(data, PNG_CHUNK_PART));
-            data += PNG_CHUNK_PART;
-            printf("|Pixels per unit, Y axis: %d", binToInt(data, PNG_CHUNK_PART));
-            data += PNG_CHUNK_PART;
-            printf("|Unit specifier: %d|", binToInt(data, 1));
-        }
-
-        printf("\n");
+        printf("----\t%s Chunk Found (%d bytes)\t----\n", type, binToInt(c->length, PNG_CHUNK_PART));
     }
 }
+
 /* the signature is always at the start and takes 8 bites,
 so we read the beginning of the buffer
 */
@@ -83,7 +58,7 @@ png_obj* create_png_obj(uint8_t *buffer, size_t f_size) {
     new_png = malloc(sizeof(png_obj));
 
     if(new_png == NULL) {
-        printf("Failed to allocate memory for png_obj.");
+        printf("Failed to allocate memory for png_obj.\n");
         exit(-1);
     }
     memcpy(new_png->header, buffer, PNG_H_SIZE);
@@ -168,11 +143,11 @@ int main(int argc, char *argv[]) {
         printf("Error: not a png file.\n");
         exit(-1);
     }
-
     png_obj *png = create_png_obj(buffer, f_size);
-
-    print_png(png);
-
     free(buffer);
+
+    print_chunks_list(png);
+
+    
     return 0;
 }
