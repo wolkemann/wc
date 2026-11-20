@@ -7,7 +7,7 @@ wbuffer* wread_file(char *filename) {
     size_t f_size = 0;
     wbuffer *buffer = NULL;
 
-    f = fopen(filename, "r");
+    f = fopen(filename, "rb");
 
     if(f == NULL) {
         printf("Error: could not open %s.\n", filename);
@@ -28,8 +28,6 @@ wbuffer* wread_file(char *filename) {
 
     fread(buffer->buffer, f_size, 1, f);
     fclose(f);
-    
-    printf("%d\n", buffer->size);
     
     return buffer;
 }

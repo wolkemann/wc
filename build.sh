@@ -1,7 +1,7 @@
 #!/bin/bash
 
 echo "Compiling main.c..."
-gcc main.c -o main.exe -O2 -lz
+gcc main.c wfile/wfile.c -o main.exe -O2 -lz
 
 # Check if compilation was successful
 if [ $? -eq 0 ]; then
