@@ -19,6 +19,11 @@ typedef enum COLOR_TYPE {
     TRUECOLOR_ALPHA = 6 
 } COLOR_TYPE;
 
+typedef struct raw_btyes_obj {
+    size_t size;
+    uint8_t stream[];
+} raw_btyes_obj;
+
 typedef struct IHDR {
     uint32_t width;
     uint32_t height;
@@ -29,10 +34,10 @@ typedef struct IHDR {
     uint32_t inter_method; 
 } IHDR;
 
-typedef struct IDAT_stream {
+typedef struct IDAT_pack {
     size_t size;
     uint8_t stream[];
-} IDAT_stream;
+} IDAT_pack;
 
 typedef struct chunk {
     uint8_t length[4];
@@ -92,6 +97,24 @@ size_t binToInt(uint8_t byte[], size_t size) {
     return len;
 }
 
+raw_btyes_obj* create_raw_bytes_obj(png_obj *png) {
+    IDAT_pack *IDATs = concat_IDAT(png);
+    IHDR *header = create_IHDR_obj(png);
+
+    uLongf uncompressed_size = header->height * (header->width * get_channels(header->color_type) + 1);
+    uint8_t *uncompressed_buffer = malloc(uncompressed_size);
+    int result = uncompress(uncompressed_buffer, &uncompress_size, IDATs->stream, IDATs->size);
+
+    if(result != 0) {
+        printf("Failed to allocate memory for uncompressed_buffer.");
+        exit(-1);
+    }
+
+
+    free(IDATs);
+    free(header);
+}
+
 void print_png_map(uint8_t *uncompressed_buffer, uLongf uncompress_size, IHDR *header, uint32_t scanline_stride ) {
 
     // byte per pixel
@@ -110,20 +133,22 @@ void print_png_map(uint8_t *uncompressed_buffer, uLongf uncompress_size, IHDR *h
         uint32_t start_row = i * scanline_stride;
         uint8_t filter_type = unfiltered_buffer[start_row];
 
-        printf("[%03d][Filter: %02X] ", start_row, filter_type);
+        printf("[%03d][Filter: %02X]\n", start_row, filter_type);
 
         for(uint32_t j = start_row + 1; j < start_row + scanline_stride; j++) {
             uint8_t left = 0;
+            uint8_t current_pixel_channel = unfiltered_buffer[j];
             if(j > start_row + bpp) {
-                left = j + bpp;
+                left = unfiltered_buffer[j - bpp];
             }
-            unfiltered_buffer[j] = unfiltered_buffer[j + left];
-            printf("%d ", unfiltered_buffer[j]);
-            if(j % bpp == 0) break;
+            unfiltered_buffer[j] = current_pixel_channel + left;
+            j % bpp != 0 ? printf("%d,", unfiltered_buffer[j]) : printf("%d ", unfiltered_buffer[j]);
             
         }
         break;
     }
+
+    free(unfiltered_buffer);
 }
 
 void print_chunks_list(png_obj *png) {
@@ -258,12 +283,12 @@ IHDR* create_IHDR_obj(png_obj *png) {
  * Before decompressing IDAT, we need to concatenate every
  * chunk of such type to create one contiguous stream.
  */
-IDAT_stream* concat_IDAT(png_obj *png) {
+IDAT_pack* concat_IDAT(png_obj *png) {
     
     size_t chunks_count = png->chunks_count;
     chunk **chunks = png->chunks;
     size_t bytes_size = 0;
-    IDAT_stream *IDATs = NULL;
+    IDAT_pack *IDATs = NULL;
     uint8_t *offset_stream = NULL;
 
     for(size_t i = 0; i < chunks_count; i++) {
@@ -271,7 +296,7 @@ IDAT_stream* concat_IDAT(png_obj *png) {
         bytes_size += binToInt(chunks[i]->length, PNG_CHUNK_PART);
     }
 
-    IDATs = malloc(sizeof(IDAT_stream) + bytes_size);
+    IDATs = malloc(sizeof(IDAT_pack) + bytes_size);
     if(IDATs == NULL) {
         printf("Could not allocate memory for IDAT_stream");
         exit(-1);
@@ -297,14 +322,6 @@ int main(int argc, char *argv[]) {
 
     png_obj *png = create_png_obj("portrait.png");
     //print_chunks_list(png);
-    
-    IDAT_stream *IDATs = concat_IDAT(png);
-    IHDR *header = create_IHDR_obj(png);
-
-    uLongf uncompress_size = header->height * (header->width * header->color_type + 1);
-    uint8_t *uncompressed_buffer = malloc(uncompress_size);
-
-    int result = uncompress(uncompressed_buffer, &uncompress_size, IDATs->stream, IDATs->size);
 
     /**
      *  array size / height = scanlines (row)
