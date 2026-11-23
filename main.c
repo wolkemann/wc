@@ -100,42 +100,6 @@ size_t binToInt(uint8_t byte[], size_t size) {
     return len;
 }
 
-void print_png_map(uint8_t *uncompressed_buffer, uLongf uncompress_size, IHDR *header, uint32_t scanline_stride ) {
-
-    // byte per pixel
-    uint32_t bpp = get_channels(header->color_type);
-
-    uint8_t *unfiltered_buffer = malloc(sizeof(uint8_t) * uncompress_size);
-    if(unfiltered_buffer == NULL) {
-        printf("Failed to allocated memory for uniltered_buffer");
-        exit(-1);
-    }
-
-    unfiltered_buffer = memcpy(unfiltered_buffer, uncompressed_buffer, uncompress_size);
-
-   for(uint32_t i = 0; i < header->height; i++) {
-
-        uint32_t start_row = i * scanline_stride;
-        uint8_t filter_type = unfiltered_buffer[start_row];
-
-        printf("[%03d][Filter: %02X]\n", start_row, filter_type);
-
-        for(uint32_t j = start_row + 1; j < start_row + scanline_stride; j++) {
-            uint8_t left = 0;
-            uint8_t current_pixel_channel = unfiltered_buffer[j];
-            if(j > start_row + bpp) {
-                left = unfiltered_buffer[j - bpp];
-            }
-            unfiltered_buffer[j] = current_pixel_channel + left;
-            j % bpp != 0 ? printf("%d,", unfiltered_buffer[j]) : printf("%d ", unfiltered_buffer[j]);
-            
-        }
-        break;
-    }
-
-    free(unfiltered_buffer);
-}
-
 void print_chunks_list(png_obj *png) {
 
     char type[5];
@@ -396,18 +360,18 @@ buffer_obj *unfilter_bytes(png_obj *png) {
             
             switch(filter_type) {
                 case 0:
-                    break;
+                break;
                 case 1:
                     buffer->stream[j] = buffer->stream[j] + left;
                 break;
                 case 2:
                     buffer->stream[j] = buffer->stream[j] + up;
-                    break;
+                break;
                 case 3:
-                buffer->stream[j] = buffer->stream[j] + floor((left + up) / 2);
+                    buffer->stream[j] = buffer->stream[j] + floor((left + up) / 2);
                 break;
                 case 4:
-                buffer->stream[j] = buffer->stream[j] + paeth_predictor(left, up, upper_left);
+                    buffer->stream[j] = buffer->stream[j] + paeth_predictor(left, up, upper_left);
                 break;
                 default:
                     printf("Error not valid filter type.");
@@ -417,7 +381,6 @@ buffer_obj *unfilter_bytes(png_obj *png) {
             prev_y_byte++;
         }
     }
-    
     free(header);
 
     return buffer;
