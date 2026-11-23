@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include "wfile.h"
 
-wbuffer* wread_file(char *filename) {
+wbuffer* wread_file(const char *filename) {
     FILE *f;
     size_t f_size = 0;
     wbuffer *buffer = NULL;

@@ -3,6 +3,8 @@
 #include <stdint.h>
 #include "wfile/wfile.h"
 #include <zlib.h>
+#include <math.h>
+#include <stdbool.h>
 
 #define PNG_H_SIZE 8
 #define PNG_CHUNK_PART 4
@@ -19,11 +21,6 @@ typedef enum COLOR_TYPE {
     TRUECOLOR_ALPHA = 6 
 } COLOR_TYPE;
 
-typedef struct raw_btyes_obj {
-    size_t size;
-    uint8_t stream[];
-} raw_btyes_obj;
-
 typedef struct IHDR {
     uint32_t width;
     uint32_t height;
@@ -34,10 +31,10 @@ typedef struct IHDR {
     uint32_t inter_method; 
 } IHDR;
 
-typedef struct IDAT_pack {
+typedef struct buffer_obj {
     size_t size;
     uint8_t stream[];
-} IDAT_pack;
+} buffer_obj;
 
 typedef struct chunk {
     uint8_t length[4];
@@ -46,10 +43,16 @@ typedef struct chunk {
 } chunk;
 
 typedef struct png_obj {
-    char header[8];
+    uint8_t header[8];
     size_t chunks_count;
     chunk **chunks;
 } png_obj;
+
+typedef struct raw_png_obj {
+    IHDR HDR;
+    size_t size; 
+    uint8_t data[];
+} raw_png_obj;
 
 /**
  * Stride in computer graphics is the length in bytes of a single
@@ -95,24 +98,6 @@ size_t binToInt(uint8_t byte[], size_t size) {
     for(size_t i = 0; i < size; i++) len = len << 8 | byte[i];
 
     return len;
-}
-
-raw_btyes_obj* create_raw_bytes_obj(png_obj *png) {
-    IDAT_pack *IDATs = concat_IDAT(png);
-    IHDR *header = create_IHDR_obj(png);
-
-    uLongf uncompressed_size = header->height * (header->width * get_channels(header->color_type) + 1);
-    uint8_t *uncompressed_buffer = malloc(uncompressed_size);
-    int result = uncompress(uncompressed_buffer, &uncompress_size, IDATs->stream, IDATs->size);
-
-    if(result != 0) {
-        printf("Failed to allocate memory for uncompressed_buffer.");
-        exit(-1);
-    }
-
-
-    free(IDATs);
-    free(header);
 }
 
 void print_png_map(uint8_t *uncompressed_buffer, uLongf uncompress_size, IHDR *header, uint32_t scanline_stride ) {
@@ -164,6 +149,38 @@ void print_chunks_list(png_obj *png) {
     }
 }
 
+void print_pixel(const raw_png_obj const *png, uint32_t x, uint32_t y) {
+
+    IHDR hdr = png->HDR;
+    uint8_t const *data = png->data;
+
+    if(x > hdr.width || y > hdr.height) {
+        printf("X or Y are greater than width (%d) or height (%d).\n", hdr.width, hdr.height);
+        return;
+    }
+
+    size_t scanline_len =  get_scanline_stride(hdr.width, hdr.color_type, hdr.bit_depth);
+    uint32_t bpp = get_channels(hdr.color_type);
+
+    /**
+     * 2x2 png
+     * 
+     *  [0 0000] [0000] [0 0000] [0000]
+     * 
+     */
+
+    size_t pixel_start = y * scanline_len + 1 + (x * bpp);
+    size_t pixel_end = pixel_start + bpp;
+
+    printf("pixel start: %d\npixel end: %d\n", pixel_start, pixel_end);
+
+    printf("Pixel at x=%d y=%d: ", x, y);
+    for(size_t i = pixel_start; i < pixel_end; i++) {
+        printf("%d ", data[i]);
+    }
+
+}
+
 /* the signature is always at the start and takes 8 bites,
 so we read the beginning of the buffer
 */
@@ -171,7 +188,7 @@ int is_png(char *buffer) {
     return memcmp(buffer, PNG_SIGNATURE, 8);
 }
 
-png_obj* create_png_obj(char *filename) {
+png_obj *read_png(const char *filename) {
 
     wbuffer *file = wread_file(filename);
     uint8_t *f_buffer = file->buffer;
@@ -237,11 +254,27 @@ png_obj* create_png_obj(char *filename) {
     return new_png;
 }
 
+void free_png_obj(png_obj **png) {
+    
+    if(png == NULL || *png == NULL) return;
+    
+    size_t chunks_count = (*png)->chunks_count;
+    for(size_t i = 0; i < chunks_count; i++) {
+        free((*png)->chunks[i]);
+    }
+
+    free((*png)->chunks);
+    free((*png));
+
+    *png = NULL;
+}
+
+
 /**
  * get the IHDR chunk metadata in a more human readable way,
  * in case we need it.
  */
-IHDR* create_IHDR_obj(png_obj *png) {
+IHDR *create_IHDR_obj(png_obj *png) {
 
     chunk *IHDR_c = NULL;
     IHDR *IHDR_obj = NULL;
@@ -283,12 +316,12 @@ IHDR* create_IHDR_obj(png_obj *png) {
  * Before decompressing IDAT, we need to concatenate every
  * chunk of such type to create one contiguous stream.
  */
-IDAT_pack* concat_IDAT(png_obj *png) {
+buffer_obj *concat_IDAT(png_obj *png) {
     
     size_t chunks_count = png->chunks_count;
     chunk **chunks = png->chunks;
     size_t bytes_size = 0;
-    IDAT_pack *IDATs = NULL;
+    buffer_obj *IDATs = NULL;
     uint8_t *offset_stream = NULL;
 
     for(size_t i = 0; i < chunks_count; i++) {
@@ -296,7 +329,7 @@ IDAT_pack* concat_IDAT(png_obj *png) {
         bytes_size += binToInt(chunks[i]->length, PNG_CHUNK_PART);
     }
 
-    IDATs = malloc(sizeof(IDAT_pack) + bytes_size);
+    IDATs = malloc(sizeof(buffer_obj) + bytes_size);
     if(IDATs == NULL) {
         printf("Could not allocate memory for IDAT_stream");
         exit(-1);
@@ -309,7 +342,7 @@ IDAT_pack* concat_IDAT(png_obj *png) {
         chunk *c = chunks[i];
         uint8_t *c_data = chunks[i]->data;
         size_t c_length = binToInt(c->length, PNG_CHUNK_PART);
-
+        
         memcpy(offset_stream, c_data, c_length);
         offset_stream += c_length;
     }
@@ -317,23 +350,115 @@ IDAT_pack* concat_IDAT(png_obj *png) {
     return IDATs;
 }
 
+uint8_t paeth_predictor(uint8_t left, uint8_t up, uint8_t upper_left) {
+
+    int32_t p = left + up - upper_left;
+
+    int32_t pa = abs(p - left);
+    int32_t pb = abs(p - up);
+    int32_t pc = abs(p - upper_left);
+
+    if(pa <= pb && pa <= pc) return left;
+    if(pb <= pc) return up;
+    return upper_left;
+}
+
+buffer_obj *unfilter_bytes(png_obj *png) {
+    buffer_obj *IDATs = concat_IDAT(png);
+    IHDR *header = create_IHDR_obj(png);
+
+    uint32_t scanline_len = get_scanline_stride(header->width, header->color_type, header->bit_depth);
+    uLongf size = header->height * scanline_len + 1;
+    buffer_obj *buffer = malloc(sizeof(buffer_obj) + size);
+    int result = uncompress(buffer->stream, &size, IDATs->stream, IDATs->size);
+    if(result != Z_OK) {
+        printf("Failed to allocate memory for uncompressed_buffer.");
+        exit(-1);
+    }
+    free(IDATs);
+
+    buffer->size = size;
+    uint8_t bpp = get_channels(header->color_type);
+
+    for(size_t i = 0; i < header->height; i++) {
+        size_t start_row = i * scanline_len;
+        uint8_t filter_type = buffer->stream[start_row];
+
+        for(size_t j = start_row + 1; j < start_row + scanline_len; j++) {
+
+            bool is_first_pixel = (j < start_row + 1 + bpp);
+            bool is_top_row = (i == 0);
+            size_t prev_y_byte = ((i - 1) * scanline_len) + 1;
+
+            uint8_t left = is_first_pixel ? 0 : buffer->stream[j - bpp];
+            uint8_t up = is_top_row ? 0 : buffer->stream[prev_y_byte];
+            uint8_t upper_left = (is_first_pixel || is_top_row) ? 0 : buffer->stream[prev_y_byte - bpp];
+            
+            switch(filter_type) {
+                case 0:
+                    break;
+                case 1:
+                    buffer->stream[j] = buffer->stream[j] + left;
+                break;
+                case 2:
+                    buffer->stream[j] = buffer->stream[j] + up;
+                    break;
+                case 3:
+                buffer->stream[j] = buffer->stream[j] + floor((left + up) / 2);
+                break;
+                case 4:
+                buffer->stream[j] = buffer->stream[j] + paeth_predictor(left, up, upper_left);
+                break;
+                default:
+                    printf("Error not valid filter type.");
+                    exit(-1);
+                break;
+            }
+            prev_y_byte++;
+        }
+    }
+    
+    free(header);
+
+    return buffer;
+}
+
+raw_png_obj *decode_png(const char *filename) {
+    png_obj *png = read_png(filename);
+    if (png == NULL) return NULL;
+
+    buffer_obj *raw_bytes = unfilter_bytes(png);
+    IHDR *header = create_IHDR_obj(png);
+    raw_png_obj *raw_png = NULL;
+
+    if (raw_bytes == NULL || header == NULL) {
+        fprintf(stderr, "Failed to decode %s\n", filename);
+        goto cleanup;
+    }
+
+    raw_png = malloc(sizeof(raw_png_obj) + raw_bytes->size);
+    if (raw_png == NULL) {
+        fprintf(stderr, "Could not allocate memory for raw_png_obj.\n");
+        goto cleanup;
+    }
+
+    raw_png->HDR = *header;
+    raw_png->size = raw_bytes->size;
+    memcpy(raw_png->data, raw_bytes->stream, raw_bytes->size);
+
+    cleanup:
+        if (raw_bytes) free(raw_bytes);
+        free(header);
+        free_png_obj(&png);
+
+    return raw_png;
+}
 
 int main(int argc, char *argv[]) {
 
-    png_obj *png = create_png_obj("portrait.png");
-    //print_chunks_list(png);
+    raw_png_obj *png = decode_png("portrait.png");
 
-    /**
-     *  array size / height = scanlines (row)
-     *  scanline byte length = 1 + (width * byte per pixel);
-     * 
-     * layout of the stream
-     * Row 0: [FILTER TYPE][PIXEL(W,H)]
-    */
-   
-    uint32_t scanline_stride = get_scanline_stride(header->width, header->color_type, header->bit_depth);
-
-    print_png_map(uncompressed_buffer, uncompress_size, header, scanline_stride);
+    print_pixel(png, 0, 1);
 
     return 0;
 }

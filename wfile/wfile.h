@@ -15,6 +15,6 @@ typedef struct wbuffer {
  * @param filename  `char *` name of the file to read.
  * @returns      `*wbuffer`.
  */
-wbuffer* wread_file(char *filename);
+wbuffer* wread_file(const char *filename);
 
 #endif
