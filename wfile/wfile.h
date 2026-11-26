@@ -1,6 +1,7 @@
-#include <stdint.h>
 #ifndef W_FILE_H
 #define W_FILE_H
+
+#include <stdint.h>
 
 typedef struct wbuffer {
     size_t size;
@@ -15,6 +16,6 @@ typedef struct wbuffer {
  * @param filename  `char *` name of the file to read.
  * @returns      `*wbuffer`.
  */
-wbuffer* wread_file(const char *filename);
+wbuffer *wread_file(const char *filename);
 
 #endif
